@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>fcc-bar-chart — GDP</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <!-- freeCodeCamp tests (required to run their tests) -->
+  <script src="https://cdn.freecodecamp.org/testable-projects-fcc/v1/bundle.js"></script>
+
+  <style>
+    :root { --bg: #f6f9fc; --card:#fff; --muted:#6b7280; --accent:#1f6feb; }
+    body {
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(#f8fafc,#eef2ff);
+      display:flex; align-items:flex-start; justify-content:center;
+      padding:28px; margin:0; color:#0f172a;
+    }
+    .card {
+      width: 920px; max-width:calc(100% - 40px);
+      background:var(--card); border-radius:10px; box-shadow:0 10px 30px rgba(2,6,23,0.06);
+      padding:18px 20px;
+    }
+    #title {
+      text-align:center; font-size:18px; margin:4px 0 14px; font-weight:600;
+    }
+    #chart-container { position:relative; }
+    svg { display:block; margin:0 auto; }
+    .bar { fill: var(--accent); }
+    .bar:hover { fill:#08367a; }
+    .axis path, .axis line { stroke:#cbd5e1; }
+    #tooltip {
+      position:absolute;
+      padding:8px 10px;
+      border-radius:6px;
+      background: rgba(2,6,23,0.9);
+      color:white;
+      font-size:13px;
+      pointer-events:none;
+      transform:translate(-50%, -8px);
+      opacity:0;
+      transition: opacity .12s ease, transform .12s ease;
+      z-index:100;
+    }
+    #tooltip.visible { opacity:1; transform:translate(-50%, -16px); }
+    .caption { text-align:center; color:var(--muted); font-size:13px; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <!-- User Story #1 -->
+    <h1 id="title">United States GDP (Quarterly) — freeCodeCamp Bar Chart</h1>
+
+    <div id="chart-container"></div>
+
+    <!-- User Story #12 & #13: tooltip must have id="tooltip" and get data-date when active -->
+    <div id="tooltip" role="tooltip" aria-hidden="true"></div>
+
+    <div class="caption">Source: freeCodeCamp ProjectReferenceData — GDP (Quarterly)</div>
+  </div>
+
+  <script>
+  (function(){
+    const DATA_URL = 'https://raw.githubusercontent.com/freeCodeCamp/ProjectReferenceData/master/GDP-data.json';
+    const margin = { top: 20, right: 20, bottom: 60, left: 75 };
+    const svgWidth = 860;
+    const svgHeight = 480;
+    const width = svgWidth - margin.left - margin.right;
+    const height = svgHeight - margin.top - margin.bottom;
+
+    const container = d3.select('#chart-container');
+    const svg = container.append('svg')
+      .attr('width', svgWidth)
+      .attr('height', svgHeight);
+
+    const chart = svg.append('g')
+      .attr('transform', `translate(${margin.left},${margin.top})`);
+
+    // Axes groups required by tests (User Story #2 & #3)
+    const xAxisG = chart.append('g')
+      .attr('id', 'x-axis')
+      .attr('transform', `translate(0, ${height})`)
+      .attr('class', 'axis');
+
+    const yAxisG = chart.append('g')
+      .attr('id', 'y-axis')
+      .attr('class', 'axis');
+
+    const tooltip = d3.select('#tooltip');
+
+    fetch(DATA_URL)
+      .then(r => r.json())
+      .then(json => {
+        const raw = json.data; // array of [dateString, gdpValue]
+        // Keep order exactly as provided
+        const data = raw.map(d => ({
+          dateString: d[0],
+          date: new Date(d[0]),
+          gdp: +d[1]
+        }));
+
+        // X scale: time scale across full domain
+        const xScale = d3.scaleTime()
+          .domain([d3.min(data, d => d.date), d3.max(data, d => d.date)])
+          .range([0, width]);
+
+        // Y scale: linear from 0 to max(gdp)
+        const yScale = d3.scaleLinear()
+          .domain([0, d3.max(data, d => d.gdp)])
+          .nice()
+          .range([height, 0]);
+
+        // Axes using d3.axis — this creates .tick elements (User Story #4)
+        const xAxis = d3.axisBottom(xScale);
+        const yAxis = d3.axisLeft(yScale);
+
+        xAxisG.call(xAxis);
+        yAxisG.call(yAxis);
+
+        // Compute bar width simply: divide width by number of data points
+        // ensures there is a rect for each data point in order (User Story #5-#8)
+        const barWidth = Math.max(1, Math.floor(width / data.length));
+
+        // Draw bars
+        chart.selectAll('.bar')
+          .data(data)
+          .enter()
+          .append('rect')
+          .attr('class', 'bar')
+          .attr('data-date', d => d.dateString)   // User Story #6, #7
+          .attr('data-gdp', d => d.gdp)           // User Story #6, #8
+          .attr('x', d => xScale(d.date))
+          .attr('y', d => yScale(d.gdp))
+          .attr('width', barWidth)
+          .attr('height', d => height - yScale(d.gdp)) // User Story #9
+          .on('mouseover', function(event, d) {
+            tooltip.attr('data-date', d.dateString);   // User Story #13
+            tooltip.html(`<strong>${d.dateString}</strong><br>$${d.gdp.toLocaleString()} Billion`);
+            tooltip
+              .style('left', (event.pageX) + 'px')
+              .style('top', (event.pageY - 34) + 'px')
+              .attr('aria-hidden', 'false')
+              .classed('visible', true);
+          })
+          .on('mousemove', function(event) {
+            tooltip
+              .style('left', (event.pageX) + 'px')
+              .style('top', (event.pageY - 34) + 'px');
+          })
+          .on('mouseout', function() {
+            tooltip
+              .attr('aria-hidden', 'true')
+              .classed('visible', false)
+              .attr('data-date', null);
+          });
+
+        // Optional: labels for axis (not required by tests)
+        yAxisG.append('text')
+          .attr('transform', 'rotate(-90)')
+          .attr('y', -60)
+          .attr('x', -height/2)
+          .attr('dy', '1em')
+          .attr('fill', '#0f172a')
+          .attr('text-anchor', 'middle')
+          .style('font-size', '12px')
+          .text('Gross Domestic Product (USD Billions)');
+
+        xAxisG.append('text')
+          .attr('y', 44)
+          .attr('x', width / 2)
+          .attr('fill', '#0f172a')
+          .attr('text-anchor', 'middle')
+          .style('font-size', '12px')
+          .text('Year (Quarterly)');
+      })
+      .catch(err => {
+        container.append('p').text('Failed to load dataset — check console.');
+        console.error(err);
+      });
+  })();
+  </script>
+</body>
+</html>
